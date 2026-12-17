@@ -1,0 +1,35 @@
+{
+  "name": "draw-line-and-verify",
+  "input": "input.dwg",
+  "output": "output.dwg",
+  "pre_expect": [
+    {"path": "entity_count", "op": "gte", "value": 1}
+  ],
+  "steps": [
+    {
+      "name": "draw one LINE on TASK_VERIFY",
+      "args": ["draw", "line", "--from", "0,0", "--to", "10,0", "--layer", "TASK_VERIFY"],
+      "expect": [
+        {"path": "handle", "op": "exists"},
+        {"path": "layer", "op": "eq", "value": "TASK_VERIFY"}
+      ],
+      "state_expect": [
+        {"path": "layer_entity_counts.TASK_VERIFY", "op": "eq", "value": 1}
+      ]
+    },
+    {
+      "name": "read back TASK_VERIFY entities",
+      "args": ["entities", "--layer", "TASK_VERIFY", "--limit", "10"],
+      "expect": [
+        {"path": "ok", "op": "eq", "value": true},
+        {"path": "selected_total", "op": "gte", "value": 1},
+        {"path": "items.0.type", "op": "eq", "value": "LINE"},
+        {"path": "items.0.layer", "op": "eq", "value": "TASK_VERIFY"}
+      ]
+    }
+  ],
+  "final_expect": [
+    {"path": "layer_entity_counts.TASK_VERIFY", "op": "eq", "value": 1},
+    {"path": "layer_names", "op": "contains", "value": "TASK_VERIFY"}
+  ]
+}
