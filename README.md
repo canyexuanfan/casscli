@@ -107,6 +107,7 @@ casscli cass3d get-z --xy 500000,3000000 --xy 500010,3000010
 casscli cass3d attach                         # auto-select first live CASS3D panel
 casscli cass3d attach --index 0                # choose a candidate when several panels exist
 casscli cass3d attach --context 0x1234
+casscli cass3d attach --vtable-rva 0x000000        # only for a differently compiled CASS3D build
 casscli cass3d profile --path "X1,Y1;X2,Y2" --step 5 --draw
 casscli cass3d line3d --path "X1,Y1;X2,Y2" --step 2 --closed
 casscli cass3d contour --window "X1,Y1,X2,Y2" --interval 2 --grid 2 --draw
@@ -128,7 +129,9 @@ elevation. `--labels` adds TEXT labels on `--label-layer` (default `ZJ`, height
 `attach` locates the model opened in the CASS3D panel; when several instances are present
 it returns the candidate list and selects `--index` (default 0) or `--context`. Locating an
 instance can take tens of seconds, and queries to an attached instance are executed on the
-CASS main thread. The bridge leaves the CASS installation unchanged.
+CASS main thread. The bridge leaves the CASS installation unchanged. `--vtable-rva` accepts a
+decimal or `0x`-prefixed offset and is only needed when the installed CASS3D is a different
+build than the default one; `--context` and `--vtable-rva` can be combined.
 
 ## Model map pipeline
 

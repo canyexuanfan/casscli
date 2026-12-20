@@ -302,14 +302,19 @@ def _ensure_bridge() -> tuple[dict | None, dict | None]:
     return st, ping
 
 
-def attach_existing(index: int | None = None, context: str | None = None) -> dict:
-    """Attach the bridge to the model object owned by the CASS3D UI window."""
+def attach_existing(index: int | None = None, context: str | None = None,
+                    vtable_rva: int | None = None) -> dict:
+    """Attach the bridge to the model object owned by the CASS3D UI window.
+
+    ``vtable_rva`` overrides the context table offset recorded for the current
+    CASS3D build, for machines running a different build.
+    """
     st = _read_state()
     ping = _ping(st)
     if ping and st:
         reuse = False
         if ping.get("attached"):
-            if index is None and context is None:
+            if index is None and context is None and vtable_rva is None:
                 reuse = True
             elif context and ping.get("context") and str(context).lower() == str(ping["context"]).lower():
                 reuse = True
@@ -339,6 +344,8 @@ def attach_existing(index: int | None = None, context: str | None = None) -> dic
         payload["index"] = int(index)
     if context is not None:
         payload["context"] = str(context)
+    if vtable_rva is not None:
+        payload["vtable_rva"] = int(vtable_rva)
     try:
         resp = _request(st2, payload, timeout=300.0)
     except Exception as e:  # noqa: BLE001
@@ -349,6 +356,7 @@ def attach_existing(index: int | None = None, context: str | None = None) -> dic
         "attached": True,
         "context": resp.get("context"),
         "object": resp.get("object"),
+        "vtable": resp.get("vtable"),
         "selected_index": resp.get("selected_index"),
         "candidate_count": resp.get("candidate_count"),
         "cass_pid": st2.get("cass_pid"),
@@ -1249,20 +1257,26 @@ rpc.exports = {
       return directGetZ(points);
     } catch (e) { return fail(e); }
   },
-  attachExisting: function (selectIndex, selectContext) {
+  attachExisting: function (selectIndex, selectContext, vtableRva) {
     return new Promise(function (resolve) {
       try {
         if (!resolveExports()) return resolve(fail('Cass3D.dll exports not found'));
         if (attached && obj) {
           return resolve({ok:true, attached:true, already:true, context:contextPtr.toString(),
-                          object:obj.toString()});
+                          object:obj.toString(), vtable:null});
         }
         if (obj && ownsObject) {
           return resolve(fail('bridge owns a CCass3D object; stop the bridge before attaching'));
         }
         const arx = Process.enumerateModules().find(m => m.name.toLowerCase() === 'cass3d.arx');
         if (!arx) return resolve(fail('cass3d.arx not loaded'));
-        const vtable = arx.base.add(CASS3D_ARX_CONTEXT_VTABLE_RVA);
+        let rva = CASS3D_ARX_CONTEXT_VTABLE_RVA;
+        if (vtableRva !== null && vtableRva !== undefined) {
+          const n = Number(vtableRva);
+          if (!isFinite(n) || n < 0) return resolve(fail('invalid vtable RVA'));
+          rva = n;
+        }
+        const vtable = arx.base.add(rva);
         const pattern = vtable.toMatchPattern();
         const ranges = Process.enumerateRanges('rw-');
         let i = 0, done = false;
@@ -1319,7 +1333,7 @@ rpc.exports = {
             modelPath = '(CASS3D UI attached)';
             viewerHwnd = '0';
             resolve({ok:true, attached:true, context:chosen.context.toString(),
-                     object:chosen.object.toString(),
+                     object:chosen.object.toString(), vtable:vtable.toString(),
                      selected_index:chosenIndex, candidate_count:candidates.length,
                      candidates:candList()});
           } catch (e) { resolve(fail(e)); }
@@ -1459,9 +1473,12 @@ def _daemon_serve(pid: int, hwnd: int, state_path: Path) -> int:
                                 resp = script.exports_sync.ping()
                             elif cmd == "attach_existing":
                                 idx = req.get("index")
+                                rva = req.get("vtable_rva")
                                 if idx is not None:
                                     idx = int(idx)
-                                resp = script.exports_sync.attach_existing(idx, req.get("context"))
+                                if rva is not None:
+                                    rva = int(rva)
+                                resp = script.exports_sync.attach_existing(idx, req.get("context"), rva)
                             elif cmd == "open_model":
                                 resp = script.exports_sync.open_model(str(req.get("path", "")), hwnd)
                             elif cmd == "close_model":

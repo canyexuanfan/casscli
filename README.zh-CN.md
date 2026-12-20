@@ -91,7 +91,7 @@ casscli hash "C:\path\to\file.dwg"
 
 ## CASS3D 原生桥
 
-`cass3d` 命令通过一个仅监听本机回环地址的桥接守护进程，与运行中的 CASS 进程内的 CASS3D 模块通信，全程不点击面板、不移动鼠标。支持两种模式：`start` / `open`（由桥接创建并持有原生三维模型对象并加载模型），以及 `attach`（复用用户在 CASS3D 界面中已打开模型的三维对象）。`get-z`、`profile`、`contour`、`line3d` 可查询高程并绘制等高线或三维折线。该功能需要可选依赖组 `cass3d`（`pip install "casscli[cass3d]"`），用法见 `casscli cass3d --help`。
+`cass3d` 命令通过一个仅监听本机回环地址的桥接守护进程，与运行中的 CASS 进程内的 CASS3D 模块通信，全程不点击面板、不移动鼠标。支持两种模式：`start` / `open`（由桥接创建并持有原生三维模型对象并加载模型），以及 `attach`（复用用户在 CASS3D 界面中已打开模型的三维对象）。`get-z`、`profile`、`contour`、`line3d` 可查询高程并绘制等高线或三维折线。`attach` 查找面板中已打开的模型，存在多个实例时返回候选列表，可用 `--index`（默认 0）或 `--context` 选择。若目标机器上的 CASS3D 与默认版本不是同一编译产物，可加 `--vtable-rva`（十进制或 `0x` 前缀十六进制）覆盖 `attach` 使用的上下文表偏移，例如 `casscli cass3d attach --vtable-rva 0x000000`；该参数可与 `--context` 组合。该功能需要可选依赖组 `cass3d`（`pip install "casscli[cass3d]"`），用法见 `casscli cass3d --help`。
 
 ## 模型地图流水线
 

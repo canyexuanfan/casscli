@@ -384,6 +384,8 @@ def build_parser() -> argparse.ArgumentParser:
     s = c3sub.add_parser("attach", help="attach to the model already opened in the CASS3D panel")
     s.add_argument("--index", type=int, help="0-based CASS3D UI instance index (default: 0)")
     s.add_argument("--context", help="CASS3D context pointer like 0x1234 (overrides --index)")
+    s.add_argument("--vtable-rva", type=lambda x: int(x, 0),
+                   help="override the context table RVA for another CASS3D build")
     c3sub.add_parser("stop", help="stop the CASS3D bridge daemon (leaves CASS running)")
 
     sp_map = add("map", help="offline: 3D model map pipeline (rules, DOM/DSM, feature extraction)")
@@ -710,7 +712,8 @@ def _run(args) -> dict:
         if args.kind == "open":
             return cass3d.open_model(args.path, wait=args.wait)
         if args.kind == "attach":
-            return cass3d.attach_existing(index=args.index, context=args.context)
+            return cass3d.attach_existing(index=args.index, context=args.context,
+                                          vtable_rva=args.vtable_rva)
         if args.kind == "profile":
             return cass3d.profile(args.path, step=args.step, draw=args.draw,
                                   layer=args.layer, max_points=args.max_points,
