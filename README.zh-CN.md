@@ -91,7 +91,7 @@ casscli hash "C:\path\to\file.dwg"
 
 ## CASS3D 原生桥
 
-`cass3d` 命令通过 Frida 附着到运行中的 CASS 进程，在进程内调用已安装的 `CCass3D` 原生方法，并由一个仅监听本机回环地址的桥接守护进程持有对象，全程不点击面板、不移动鼠标。支持两种模式：`start` / `open`（由 CLI 创建并持有 `CCass3D` 对象并加载模型），以及 `attach`（附着到用户在 CASS3D 界面中已打开模型所持有的 `CCass3D` 对象）。`get-z`、`profile`、`contour`、`line3d` 可查询高程并绘制等高线或三维折线。该功能需要可选依赖 `frida`（`pip install "casscli[cass3d]"`），用法见 `casscli cass3d --help`。
+`cass3d` 命令通过一个仅监听本机回环地址的桥接守护进程，与运行中的 CASS 进程内的 CASS3D 模块通信，全程不点击面板、不移动鼠标。支持两种模式：`start` / `open`（由桥接创建并持有原生三维模型对象并加载模型），以及 `attach`（复用用户在 CASS3D 界面中已打开模型的三维对象）。`get-z`、`profile`、`contour`、`line3d` 可查询高程并绘制等高线或三维折线。该功能需要可选依赖组 `cass3d`（`pip install "casscli[cass3d]"`），用法见 `casscli cass3d --help`。
 
 ## 模型地图流水线
 
@@ -136,7 +136,7 @@ casscli map draw --features "D:\map\features.json" --rules cassmap/profiles/draw
 - **道路**：沥青颜色/高度分割、骨架化、剪枝，并配合环路与颜色守卫生成连通中心线
 - **井盖**：Hough 圆候选，结合地表/铺装上下文过滤
 
-结果均带 confidence 与证据，测绘成果使用前需复核。`map draw` 会把 `holes` 作为同一特征码的闭合线一并写入，并通过 `casscli feature` / `casscli draw` 使用的同一套原生特征接口写入当前 CASS 会话。`map native-dsm` 在 DOM 像元中心网格上采样 `CCass3D::getZ`，重新发布 DSM 包并在 manifest 中记录来源。
+结果均带 confidence 与证据，测绘成果使用前需复核。`map draw` 会把 `holes` 作为同一特征码的闭合线一并写入，并通过 `casscli feature` / `casscli draw` 使用的同一套原生特征接口写入当前 CASS 会话。`map native-dsm` 在 DOM 像元中心网格上采样 CASS3D 原生 `getZ`，重新发布 DSM 包并在 manifest 中记录来源。
 
 ## 命令分组
 

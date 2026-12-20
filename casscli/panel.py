@@ -1,20 +1,17 @@
 # -*- coding: utf-8 -*-
 """CASS right-side feature panel (CASSrightWidget) automation — focus-free.
 
-Reverse-engineered interaction:
+Interaction notes:
   * window: Qt5QWindowIcon "CASSrightWidget" (child of the CASS main frame)
-  * UIA Text nodes give the label text and an accurate vertical position, but
-    the x coordinates are DPI/scale-shifted; horizontal click positions are
-    derived from the actual panel screenshot layout instead:
+  * UIA Text nodes give the label text and a vertical position; horizontal click
+    positions follow the panel layout:
       - category strip: client x ≈ 203, blocks are 64px tall from y=14
         (文字注记 46, 定位基础 110, 水系设施 174, 居民地 238, ...);
       - content rows (sections/items): click x = 100 for a single full-width
         row (section header), or grid columns 58 / 142 for two-column items
         (grouped by equal rel_y from UIA).
   * Clicks are delivered with PostMessage(WM_LBUTTONDOWN/WM_LBUTTONUP) using
-    correct client coordinates — no SetForegroundWindow, no real cursor.
-    (PostMessage worked; earlier real-mouse attempts failed because UIA x
-    coordinates were used directly.)
+    client coordinates — no SetForegroundWindow, no real cursor.
   * Clicking an item starts the corresponding CASS command; prompts are then
     driven by the normal focus-free answer/prompt API.
 """
@@ -44,7 +41,7 @@ CATEGORY_ORDER = [
     "文字注记", "定位基础", "水系设施", "居民地", "独立地物",
     "交通设施", "管线设施", "境界线", "地貌土质", "植被土质",
 ]
-# geometry derived from the actual 220x1100 panel screenshot
+# nominal 220x1100 reference layout (used for proportional fallback)
 STRIP_X = 203
 STRIP_TOP = 14
 CAT_H = 64
@@ -192,10 +189,8 @@ def _post_click(client_x: int, client_y: int) -> bool:
 def _client_x(raw_x: float, root_w: float, sx: float, client_w: int) -> float:
     """Qt UIA child x coordinates are shifted right by one window width; correct it.
 
-    The +width offset was verified on this CASS build (category strip UIA x
-    2737..2767 -> client 188..218 with width 220).  If the corrected value falls
-    outside the client area, fall back to the raw value (some builds may not have
-    the offset) so changed window sizes / DPIs still map sensibly.
+    If the corrected value falls outside the client area, fall back to the raw
+    value so changed window sizes / DPIs still map sensibly.
     """
     corr = (raw_x - root_w) * sx
     if -2 <= corr <= client_w + 2:
@@ -307,7 +302,7 @@ def select_category(name: str) -> dict:
         node = nodes[-1]
         x, y = node["client_x"], node["client_y"]
     else:
-        # fallback: proportional geometry of the 220x1100 reference layout
+        # fallback: proportional geometry of the reference layout
         idx = CATEGORY_ORDER.index(name)
         x = int(round(cw * STRIP_X / 220.0))
         y = int(round(ch * (STRIP_TOP + CAT_H // 2 + idx * CAT_H) / 1100.0))

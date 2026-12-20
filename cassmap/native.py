@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Native CASS3D elevation export into an existing DOM/DSM package.
 
-The installed CASS3D exposes ``CCass3D::getZ`` but no model-to-raster writer.
+The installed CASS3D exposes native elevation queries but no model-to-raster writer.
 This module therefore samples native elevations on the exact DOM pixel-centre
 grid and writes a replacement DSM package, keeping the DOM texture output from
 the mesh renderer.  The native-DSM provenance is recorded in the manifest.
@@ -116,7 +116,7 @@ def export_native_dsm(dom_dir: str | Path, out_dir: str | Path, sampler,
 
     source = {
         "engine": "cass3d_native_getz",
-        "sampler": "CCass3D::getZ",
+        "sampler": "native getZ",
         "model": str(model) if model else None,
         "points_requested": int(rows.size),
         "points_ok": sampled,

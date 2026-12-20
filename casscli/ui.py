@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Generic GUI-to-agent layer for CASS / AutoCAD.
 
-Two reverse-engineered surfaces make *any* dialog/menu flow operable:
+Two automation surfaces make *any* dialog/menu flow operable:
   * command-line prompt: read the active prompt from the CASS "CLI Palette"
     (Qt window -> UI Automation Document/Text children), answer with WM_CHAR
   * modal dialogs (#32770): enumerate controls via Win32, set edits by their

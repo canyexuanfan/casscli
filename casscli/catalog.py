@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""CASS / AutoCAD menu command catalog extracted from system/ACAD.cuix.
+"""CASS / AutoCAD menu command catalog built from the installed ACAD.cuix.
 
 ACAD.cuix is a zip; MenuGroup.cui holds ~2700 <MenuMacro> entries. Each has a
 <Name> (menu label, Chinese in CASS) and a <Command> macro string such as

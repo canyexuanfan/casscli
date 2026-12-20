@@ -339,18 +339,18 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--mode", choices=["desktop", "isolated"], default="desktop",
                    help="desktop: current interactive desktop; isolated: dedicated hidden desktop")
 
-    sp_c3 = add("cass3d", help="live: native CASS3D bridge (CCass3D model load / height queries, no UI clicks)")
+    sp_c3 = add("cass3d", help="live: CASS3D bridge (model load / height queries, no UI clicks)")
     c3sub = sp_c3.add_subparsers(dest="kind", required=True)
-    s = c3sub.add_parser("start", help="ensure CASS and attach the native CCass3D bridge")
+    s = c3sub.add_parser("start", help="ensure CASS and start the CASS3D bridge")
     s.add_argument("--timeout", type=float, default=150)
     s.add_argument("--no-cass-start", action="store_true", help="reuse an already-running CASS session")
     c3sub.add_parser("status", help="show native CASS3D bridge state")
-    s = c3sub.add_parser("open", help="open a CASS3D model through CCass3D::openModel")
+    s = c3sub.add_parser("open", help="open a CASS3D model")
     s.add_argument("--path", required=True, help="model path (for ContextCapture OSGB use metadata.xml)")
     s.add_argument("--wait", type=float, default=None,
-                   help="seconds to wait after openModel returns (default: 20 for .xml, otherwise 0)")
-    c3sub.add_parser("close-model", help="call CCass3D::closeModel")
-    s = c3sub.add_parser("get-z", help="query model elevations with CCass3D::getZ")
+                   help="seconds to wait after the model open call returns (default: 20 for .xml, otherwise 0)")
+    c3sub.add_parser("close-model", help="close the current CASS3D model")
+    s = c3sub.add_parser("get-z", help="query model elevations at x,y points")
     s.add_argument("--xy", action="append", default=None, help="x,y (repeatable; semicolon-separated allowed)")
     s.add_argument("--file", help="JSON list of [x,y] (or objects with x,y)")
     s = c3sub.add_parser("profile", help="sample a profile along an x,y polyline")
@@ -381,10 +381,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--layer", default="CASS3D_3DLINE")
     s.add_argument("--max-points", type=int, default=200000)
     s.add_argument("--timeout", type=float, default=120)
-    s = c3sub.add_parser("attach", help="attach to the CCass3D object owned by a manually opened CASS3D UI model")
+    s = c3sub.add_parser("attach", help="attach to the model already opened in the CASS3D panel")
     s.add_argument("--index", type=int, help="0-based CASS3D UI instance index (default: 0)")
     s.add_argument("--context", help="CASS3D context pointer like 0x1234 (overrides --index)")
-    s.add_argument("--vtable-rva", type=lambda x: int(x, 0), help="override the context vtable RVA for another CASS3D build")
     c3sub.add_parser("stop", help="stop the CASS3D bridge daemon (leaves CASS running)")
 
     sp_map = add("map", help="offline: 3D model map pipeline (rules, DOM/DSM, feature extraction)")
@@ -428,7 +427,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--no-labels", action="store_true", help="skip rule label templates")
     s.add_argument("--save", help="save the active CASS drawing to this DWG path after drawing")
     s.add_argument("--timeout", type=float, default=60.0, help="per-feature CASS job timeout")
-    s = map_sub.add_parser("native-dsm", help="sample native CCass3D getZ on a DOM grid and publish a native DSM package")
+    s = map_sub.add_parser("native-dsm", help="sample native CASS3D getZ on a DOM grid and publish a native DSM package")
     s.add_argument("--dom", required=True, help="existing map dom output directory (with manifest.json) or its manifest")
     s.add_argument("--out", required=True, help="output directory for the native DSM package")
     s.add_argument("--model", help="native model path for provenance (default: omit or use open model path)")
@@ -711,8 +710,7 @@ def _run(args) -> dict:
         if args.kind == "open":
             return cass3d.open_model(args.path, wait=args.wait)
         if args.kind == "attach":
-            return cass3d.attach_existing(index=args.index, context=args.context,
-                                          vtable_rva=args.vtable_rva)
+            return cass3d.attach_existing(index=args.index, context=args.context)
         if args.kind == "profile":
             return cass3d.profile(args.path, step=args.step, draw=args.draw,
                                   layer=args.layer, max_points=args.max_points,

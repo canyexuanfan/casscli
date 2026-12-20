@@ -64,7 +64,7 @@ casscli map extract --dom WORKDIR/dom --out WORKDIR/features.candidates.json --r
 
 ### CASS3D 原生模型（需要时）
 
-若模型是 CASS3D 的 `metadata.xml`，先安装可选依赖 `frida`（`python -m pip install -e ".[cass3d]"`），再执行：
+若模型是 CASS3D 的 `metadata.xml`，先安装可选依赖组 `cass3d`（`python -m pip install -e ".[cass3d]"`），再执行：
 
 ```text
 casscli cass3d start --timeout 180

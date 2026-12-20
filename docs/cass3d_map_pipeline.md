@@ -93,6 +93,6 @@ casscli map draw ...     按规则写 CASS 地图
   - building（`cassmap/detect/building.py`）：DOM 亮/低饱和屋顶掩膜、形态学清理、连通域与 DSM 高度（组件内部中位数 − 外围环中位数）判定；随后进行轮廓规则化、墙面拟合（`wall_plane`）并保留内院多环（`holes`）。
   - road（`cassmap/detect/road.py`）：沥青掩膜、Zhang-Suen 细化、边框接触点与 Dijkstra 路径；两条边框接触输出一条中心线，多接触输出接到中心结点的分支；带剪枝、环路与颜色守卫。
   - manhole（`cassmap/detect/manhole.py`）：灰度 Hough 圆检测 + 圆内/外环灰度差评分，输出点位、半径、对比度与 confidence；不判断用途类别，并以铺装上下文守卫过滤。
-- `map native-dsm`：通过 `cass3d` 桥在 DOM 像元中心网格上采样 `CCass3D::getZ`，重发布 DSM 包并在 manifest 中记录 provenance。
+- `map native-dsm`：通过 `cass3d` 桥在 DOM 像元中心网格上采样 CASS3D 原生 `getZ`，重发布 DSM 包并在 manifest 中记录 provenance。
 - `map draw`（`cassmap/write_cass.py` + `casscli/mapdraw.py`）：规则重绑定、几何校验、标签模板/锚点计划与可插拔 drawer；支持 `--dry-run`、`--no-labels`、`--save`，内院 `holes` 以同特征码闭合多段线写入。
 - 后续增强：CASS3D 原生 DOM 导出路线、检测阈值与提取精度的校准。

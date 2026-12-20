@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Topographic data import via CASS's own commands (native point symbols).
 
-Verified CASS 10.1 flows (menu macros from ACAD.cuix):
+CASS 10.1 command flows:
   展高程点        -> zhkzd;1;   -> dialog 输入坐标数据文件名 (choose .dat)
                                    -> prompt 注记高程点的距离(米)<直接回车全部注记>
   展野外测点点号  -> zhdm;2;    -> dialog 输入坐标数据文件名 -> draws POINT+TEXT on ZDH

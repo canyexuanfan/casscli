@@ -2,7 +2,7 @@
 """CASS TFZS (图幅整饰) dialog automation, driven through the focus-free
 command channel for prompts and Win32 messages for the modal dialog.
 
-Reverse-engineered entry (from CASS system/ACAD.cuix menu macros):
+Command entries (CASS menu macros):
     标准图幅 50x40 -> tfzs;1;
     标准图幅 50x50 -> tfzs;2;
     任意图幅        -> tfzs;3;

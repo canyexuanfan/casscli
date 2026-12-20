@@ -91,22 +91,22 @@ The live layer does not detect, validate, or activate CASS licenses, and the CLI
 
 ## CASS3D native bridge
 
-The `cass3d` commands attach to the active CASS process with Frida, call the installed
-`CCass3D` native methods in-process, and keep the object alive in a small localhost-only
-bridge daemon. No panel clicks or mouse input are used. Two modes are supported:
+The `cass3d` commands talk to the CASS3D module inside the running CASS process
+through a small localhost-only bridge daemon. No panel clicks or mouse input are
+used. Two modes are supported:
 
-- **managed**: `start` and `open` construct and own a `CCass3D` object; `open` loads the model.
-- **attached**: `attach` finds the `CCass3D` object owned by a model already opened in the
-  CASS3D UI; height queries are marshaled to the CASS main thread.
+- **managed**: `start` and `open` create and own a native 3D model object; `open` loads the model.
+- **attached**: `attach` reuses the model object of a model already opened in the
+  CASS3D panel; height queries are marshaled to the CASS main thread.
 
 ```powershell
 pip install "casscli[cass3d]"
 casscli cass3d start                          # managed mode, starts CASS if needed
 casscli cass3d open --path "C:\path\to\Production_2\metadata.xml"
 casscli cass3d get-z --xy 500000,3000000 --xy 500010,3000010
-casscli cass3d attach                         # auto-select first live CASS3D UI context
+casscli cass3d attach                         # auto-select first live CASS3D panel
 casscli cass3d attach --index 0                # choose a candidate when several panels exist
-casscli cass3d attach --context 0x1234 --vtable-rva 0x37a958
+casscli cass3d attach --context 0x1234
 casscli cass3d profile --path "X1,Y1;X2,Y2" --step 5 --draw
 casscli cass3d line3d --path "X1,Y1;X2,Y2" --step 2 --closed
 casscli cass3d contour --window "X1,Y1,X2,Y2" --interval 2 --grid 2 --draw
@@ -119,17 +119,16 @@ it waits 20 seconds by default before returning (`--wait` overrides this). `get-
 absolute coordinates in the model's SRS. `profile` returns (station, x, y, z) samples;
 `line3d` and `contour --draw` create 3D polylines through the native AutoCAD `3DPOLY`
 command. `contour` without `--cass` draws generic 3D polylines on `--layer`. With
-`--cass --draw`, it creates CASS feature-coded LWPOLYLINEs through `CCass3D`-derived
-levels: `201101` first, `201102` index (`--index-every`, default 5) and `201103`
-intermediate (`--intermediate`), using the layer/linetype/width from `WORK.def` with SOUTH
-XData and elevation. `--labels` adds TEXT labels on `--label-layer` (default `ZJ`,
-height `--label-height`).
+`--cass --draw`, it creates CASS feature-coded LWPOLYLINEs using native model levels:
+`201101` first, `201102` index (`--index-every`, default 5) and `201103` intermediate
+(`--intermediate`), using the layer/linetype/width from `WORK.def` with SOUTH XData and
+elevation. `--labels` adds TEXT labels on `--label-layer` (default `ZJ`, height
+`--label-height`).
 
-`attach` scans process memory for the CASS3D UI context vtable; when several instances are
-present it returns the candidate list and selects `--index` (default 0) or `--context`.
-`--vtable-rva` allows another CASS3D build. The scan can take tens of seconds, and queries
-to an attached instance are executed on the CASS main thread through a registered window
-message. The bridge leaves the CASS installation unchanged.
+`attach` locates the model opened in the CASS3D panel; when several instances are present
+it returns the candidate list and selects `--index` (default 0) or `--context`. Locating an
+instance can take tens of seconds, and queries to an attached instance are executed on the
+CASS main thread. The bridge leaves the CASS installation unchanged.
 
 ## Model map pipeline
 
@@ -187,7 +186,7 @@ pixel-centre convention. `map extract` detects candidates heuristically:
 Results carry confidence and evidence; review candidates before survey use. `map draw`
 honours `holes` by writing inner rings as closed polylines of the same feature code, and
 calls the active CASS session through the same native feature helpers used by
-`casscli feature` and `casscli draw`. `map native-dsm` samples `CCass3D::getZ` on the DOM
+`casscli feature` and `casscli draw`. `map native-dsm` samples native CASS3D `getZ` on the DOM
 pixel-centre grid and republishes the DSM package with provenance recorded in the manifest.
 
 ## Command groups
@@ -197,7 +196,7 @@ Run `casscli <command> --help` for the argument list of a command.
 - **Environment and session**: `doctor`, `live-doctor`, `session start|stop|status|ensure|heal`
 - **Live query and control**: `ping`, `status`, `info`, `snapshot`, `command`, `eval`, `run-script`, `open`, `save`, `shot`, `plot`
 - **Drawing and data operations**: `draw`, `feature`, `entities`, `layer`, `topo`, `tfzs`, `panel show|open|categories|texts|windows|controls|click-control|select-category|click|scroll`
-- **CASS3D native bridge**: `cass3d start|status|open|attach|close-model|get-z|profile|contour|line3d|stop` (requires the optional `frida` dependency)
+- **CASS3D native bridge**: `cass3d start|status|open|attach|close-model|get-z|profile|contour|line3d|stop` (requires the optional `cass3d` extra)
 - **Model map pipeline**: `map rules validate|validate-extraction|show`, `map dom`, `map extract`, `map native-dsm`, `map draw` (optional `map` extra)
 - **GUI automation**: `catalog`, `menu`, `prompt`, `answer`, `wait-idle`, `dialogs`, `dialog-controls`, `dialog-fill`, `dialog-click`, `dialog-cancel`, `drive`
 - **Batch and transactions**: `batch`, `task validate`, `task run`
