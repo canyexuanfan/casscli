@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "casscli"
-version = "0.1.0"
+version = "0.1.1"
 description = "Agent-friendly CLI bridge for AutoCAD 2016 + Southern CASS 10.1"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -31,6 +31,10 @@ dependencies = [
     "pywinauto>=0.6.8",
 ]
 
+[project.optional-dependencies]
+cass3d = ["frida>=16"]
+map = ["numpy>=1.24", "opencv-python>=4.8"]
+
 [project.urls]
 Homepage = "https://github.com/canyexuanfan/casscli"
 Repository = "https://github.com/canyexuanfan/casscli"
@@ -40,4 +44,7 @@ Issues = "https://github.com/canyexuanfan/casscli/issues"
 casscli = "casscli.cli:main"
 
 [tool.setuptools]
-packages = ["casscli"]
+packages = ["casscli", "cassmap"]
+
+[tool.setuptools.package-data]
+cassmap = ["profiles/*.json"]

@@ -22,6 +22,7 @@
 - 本机已安装 AutoCAD 2016 + 南方 CASS 10.1，且能够正常启动。CLI 直接使用本机现有安装，不做激活或授权检查。
 - [ODA File Converter](https://www.opendesign.com/guestfiles/oda_file_converter)（用于离线 DWG/DXF 转换）
 - `pyproject.toml` 中列出的 Python 依赖
+- 模型地图流水线可选依赖：通过 `pip install -e ".[map]"` 安装 `numpy` 与 `opencv-python`
 
 ## 安装
 
@@ -30,6 +31,12 @@
 ```powershell
 python -m pip install -e .
 python -m casscli --help
+```
+
+使用模型地图流水线时安装可选依赖：
+
+```powershell
+python -m pip install -e ".[map]"
 ```
 
 或者不安装，直接使用启动脚本：
@@ -80,13 +87,65 @@ casscli hash "C:\path\to\file.dwg"
 
 实时层不检测、不校验、也不激活 CASS 许可，CLI 本身不会联系 Autodesk 进行授权。当正在运行的 CASS 会话的 AutoLISP 桥有响应时，`session ensure` 会直接复用该会话；否则以 `Cass10.1` 配置启动本机已安装的 `acad.exe`，并等待桥接就绪。CLI 不会修改 CASS 安装目录。只要本机 CASS 安装本身能够启动并接受命令（包括在本 CLI 之外已自行处理过本地激活的安装），就会被直接使用。
 
+`session start` 与 `session ensure` 支持 `--mode desktop|isolated`。`isolated` 会通过 `CreateDesktopW` 创建一个专用的隐藏 Windows 桌面，把 `acad.exe` 启动在该桌面上，并把当前 CLI 线程切换到该桌面；之后使用同一运行时目录的 CLI 调用会自动回到已保存的桌面，`session stop` 会清理该状态。`session status` 会报告 `session_mode`、`desktop` 与 `window_desktop`。
+
+## CASS3D 原生桥
+
+`cass3d` 命令通过 Frida 附着到运行中的 CASS 进程，在进程内调用已安装的 `CCass3D` 原生方法，并由一个仅监听本机回环地址的桥接守护进程持有对象，全程不点击面板、不移动鼠标。支持两种模式：`start` / `open`（由 CLI 创建并持有 `CCass3D` 对象并加载模型），以及 `attach`（附着到用户在 CASS3D 界面中已打开模型所持有的 `CCass3D` 对象）。`get-z`、`profile`、`contour`、`line3d` 可查询高程并绘制等高线或三维折线。该功能需要可选依赖 `frida`（`pip install "casscli[cass3d]"`），用法见 `casscli cass3d --help`。
+
+## 模型地图流水线
+
+可选的 `map` 额外依赖在 ContextCapture **Production_3** 网格瓦片之上提供离线、规则驱动的制图流水线。规则是数据，不是写死在 CLI 里的代码：各类 profile 位于 `cassmap/profiles/`，由 `cassmap.rules` 加载与校验；可用 `--rules` / `--extraction` 指定自己的 profile。CASS 图层、点符号与宽度仍以本机 `WORK.def` 为唯一来源，规则只引用特征码。
+
+| Profile | 用途 |
+|---|---|
+| `cass10.1.json` | 检测参数 + 绘图规则的兼容组合 |
+| `drawing_cass10.1.json` | 仅绘图规则，带合成标签（`房屋1`、`道路1` 等），用于 QA / 调试 |
+| `drawing_production_3d_v1.json` | 生产绘图规则：只含特征码、几何与闭合规则，不写合成标签 |
+| `extraction_cass10.1.json` | 仅提取参数：DOM 分辨率、房屋墙面拟合、道路与井盖检测阈值 |
+
+```powershell
+python -m pip install -e ".[map]"
+
+# 校验绘图规则与提取参数（可选对照 WORK.def）
+casscli map rules validate --file cassmap/profiles/drawing_production_3d_v1.json --check-cass
+casscli map rules validate-extraction --file cassmap/profiles/extraction_cass10.1.json
+
+# 从 Production_3 / Data 目录生成带地理参考的 DOM + DSM
+casscli map dom --model "D:\models\Production_3" --out "D:\map\dom" --resolution 0.2
+casscli map dom --model "D:\models\Production_3" --out "D:\map\crop" `
+  --resolution 0.05 --cols 0-1 --rows 0-1 --bbox "500000,3000000,500050,3000050" `
+  --texture-mode true
+
+# 检测房屋 / 道路 / 井盖候选
+casscli map extract --dom "D:\map\dom" --out "D:\map\features.json" `
+  --rules cassmap/profiles/drawing_production_3d_v1.json `
+  --extraction cassmap/profiles/extraction_cass10.1.json --kinds building,road,manhole
+
+# 可选：用 CASS3D 原生 getZ 采样替换 DSM（需要 cass3d 桥）
+casscli map native-dsm --dom "D:\map\dom" --out "D:\map\native-dsm" --model "D:\models\metadata.xml"
+
+# 把要素写入当前 CASS 会话（可先 dry-run）
+casscli map draw --features "D:\map\features.json" --rules cassmap/profiles/drawing_production_3d_v1.json --dry-run
+casscli map draw --features "D:\map\features.json" --rules cassmap/profiles/drawing_production_3d_v1.json --save "D:\map\result.dwg"
+```
+
+`map dom` 输出 `dom.png`、`dom_valid.png`、`dom.pgw`、`dom.json`、`dsm.npy`、`dsm_preview.png`、`dsm.pgw`、`dsm.json` 与 `manifest.json`，world file 采用像元中心约定。`map extract` 采用启发式检测：
+
+- **房屋**：屋顶掩膜分割后进行边界正则化，可选地用竖直墙面三角面拟合墙线，并支持内院（hole）内环；拟合结果会报告 `wall_plane` 状态、回退边与 hole 数量，存在内环时几何中带 `holes`
+- **道路**：沥青颜色/高度分割、骨架化、剪枝，并配合环路与颜色守卫生成连通中心线
+- **井盖**：Hough 圆候选，结合地表/铺装上下文过滤
+
+结果均带 confidence 与证据，测绘成果使用前需复核。`map draw` 会把 `holes` 作为同一特征码的闭合线一并写入，并通过 `casscli feature` / `casscli draw` 使用的同一套原生特征接口写入当前 CASS 会话。`map native-dsm` 在 DOM 像元中心网格上采样 `CCass3D::getZ`，重新发布 DSM 包并在 manifest 中记录来源。
+
 ## 命令分组
 
 运行 `casscli <command> --help` 可查看具体命令的参数。
 
 - **环境与会话**：`doctor`、`live-doctor`、`session start|stop|status|ensure|heal`
 - **实时查询与控制**：`ping`、`status`、`info`、`snapshot`、`command`、`eval`、`run-script`、`open`、`save`、`shot`、`plot`
-- **图形与数据操作**：`draw`、`feature`、`entities`、`layer`、`topo`、`tfzs`、`panel`
+- **图形与数据操作**：`draw`、`feature`、`entities`、`layer`、`topo`、`tfzs`、`panel show|open|categories|texts|windows|controls|click-control|select-category|click|scroll`
+- **模型地图流水线**：`map rules validate|validate-extraction|show`、`map dom`、`map extract`、`map native-dsm`、`map draw`（需可选 `map` 依赖）
 - **GUI 自动化**：`catalog`、`menu`、`prompt`、`answer`、`wait-idle`、`dialogs`、`dialog-controls`、`dialog-fill`、`dialog-click`、`dialog-cancel`、`drive`
 - **批量与事务**：`batch`、`task validate`、`task run`
 - **离线**：`inspect`、`texts`、`render`、`convert`、`hash`
@@ -109,6 +168,19 @@ casscli task run --plan examples\task_draw_line.json --input input.dwg --output 
 ```powershell
 python tests/test_task_offline.py
 python tests/test_offline.py
+python tests/test_map_rules_offline.py
+python tests/test_map_dom_offline.py
+python tests/test_map_detect_offline.py
+python tests/test_map_road_offline.py
+python tests/test_map_manhole_offline.py
+python tests/test_map_draw_offline.py
+python tests/test_map_building_regularize_offline.py
+python tests/test_map_building_wallfit_offline.py
+python tests/test_map_manhole_guard_offline.py
+python tests/test_map_native_dsm_offline.py
+python tests/test_map_road_color_filter_offline.py
+python tests/test_map_road_loop_offline.py
+python tests/test_map_wallplane_offline.py
 ```
 
 依赖本机 AutoCAD/CASS 安装的实时测试不在本通用公开版中。
@@ -117,6 +189,10 @@ python tests/test_offline.py
 
 ```text
 casscli/          Python 包：offline、live、session、task、verify 与 GUI 辅助
+cassmap/          领域包：规则、DOM/DSM、要素检测与 CASS 写入
+cassmap/detect/   房屋正则化、墙面拟合、道路与井盖检测器
+skills/           Agent Skill（cass-map-producer），编排地图流水线
+docs/             设计说明
 bin/              Windows 启动脚本
 examples/         通用事务计划示例
 tests/            自包含的离线测试

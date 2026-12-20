@@ -412,6 +412,16 @@ def drive(steps: list[dict], default_timeout: float = 30.0) -> dict:
                     if not r.get("ok"):
                         raise CliError(r.get("error", "panel_click failed"))
                     entry["result"] = r
+                elif op == "panel_scroll":
+                    from . import panel as _panel
+
+                    r = _panel.scroll_panel(delta=int(st.get("delta", -120)),
+                                            steps=int(st.get("steps", 1)),
+                                            x=st.get("x"), y=st.get("y"),
+                                            wait=float(st.get("wait", 0.2)))
+                    if not r.get("ok"):
+                        raise CliError(r.get("error", "panel_scroll failed"))
+                    entry["result"] = r
                 elif op == "shot":
                     entry["result"] = live.screenshot(str(st["out"]),
                                                       zoom_extents=bool(st.get("zoom_extents", True)),

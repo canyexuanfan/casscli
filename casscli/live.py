@@ -121,7 +121,10 @@ def _attach_acad(retries: int = 3):
         for prog in ("AutoCAD.Application.20", "AutoCAD.Application"):
             try:
                 app = win32com.client.GetActiveObject(prog)
-                _ = app.ActiveDocument.Name
+                # An empty CASS session has no ActiveDocument yet; opening the first
+                # drawing must still be possible. Accessing Documents.Count verifies
+                # that the automation collection is usable without requiring a doc.
+                _ = app.Documents.Count
                 return app, prog
             except Exception as e:  # noqa: BLE001
                 last = e

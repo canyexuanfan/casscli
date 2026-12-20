@@ -10,7 +10,7 @@ import os
 import sys
 from pathlib import Path
 
-from . import __version__, catalog, entities, geometry, live, offline, panel, session, task, topo, ui, verify
+from . import __version__, cass3d, catalog, entities, geometry, live, offline, panel, session, task, topo, ui, verify
 from .util import CliError, emit, fail
 
 
@@ -326,6 +326,8 @@ def build_parser() -> argparse.ArgumentParser:
     ssub = sp_sess.add_subparsers(dest="kind", required=True)
     s = ssub.add_parser("start")
     s.add_argument("--timeout", type=float, default=150)
+    s.add_argument("--mode", choices=["desktop", "isolated"], default="desktop",
+                   help="desktop: current interactive desktop; isolated: dedicated hidden desktop")
     s = ssub.add_parser("stop")
     s.add_argument("--timeout", type=float, default=30)
     s.add_argument("--force", action="store_true", help="kill only the pid launched by this CLI if Quit is blocked")
@@ -334,6 +336,102 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--dismiss", action="store_true", help="acknowledge safe blocking dialogs (确定/是/OK)")
     s = ssub.add_parser("ensure")
     s.add_argument("--timeout", type=float, default=150)
+    s.add_argument("--mode", choices=["desktop", "isolated"], default="desktop",
+                   help="desktop: current interactive desktop; isolated: dedicated hidden desktop")
+
+    sp_c3 = add("cass3d", help="live: native CASS3D bridge (CCass3D model load / height queries, no UI clicks)")
+    c3sub = sp_c3.add_subparsers(dest="kind", required=True)
+    s = c3sub.add_parser("start", help="ensure CASS and attach the native CCass3D bridge")
+    s.add_argument("--timeout", type=float, default=150)
+    s.add_argument("--no-cass-start", action="store_true", help="reuse an already-running CASS session")
+    c3sub.add_parser("status", help="show native CASS3D bridge state")
+    s = c3sub.add_parser("open", help="open a CASS3D model through CCass3D::openModel")
+    s.add_argument("--path", required=True, help="model path (for ContextCapture OSGB use metadata.xml)")
+    s.add_argument("--wait", type=float, default=None,
+                   help="seconds to wait after openModel returns (default: 20 for .xml, otherwise 0)")
+    c3sub.add_parser("close-model", help="call CCass3D::closeModel")
+    s = c3sub.add_parser("get-z", help="query model elevations with CCass3D::getZ")
+    s.add_argument("--xy", action="append", default=None, help="x,y (repeatable; semicolon-separated allowed)")
+    s.add_argument("--file", help="JSON list of [x,y] (or objects with x,y)")
+    s = c3sub.add_parser("profile", help="sample a profile along an x,y polyline")
+    s.add_argument("--path", required=True, help="x,y;x,y;... ordered path")
+    s.add_argument("--step", type=float, default=1.0, help="sample spacing along the path in metres")
+    s.add_argument("--draw", action="store_true", help="draw the valid samples as a 3D polyline")
+    s.add_argument("--layer", default="CASS3D_PROFILE")
+    s.add_argument("--max-points", type=int, default=200000)
+    s.add_argument("--timeout", type=float, default=120)
+    s = c3sub.add_parser("contour", help="sample a grid and generate contours by marching squares")
+    s.add_argument("--window", required=True, help="x1,y1,x2,y2")
+    s.add_argument("--interval", type=float, required=True, help="contour interval in metres")
+    s.add_argument("--grid", type=float, help="grid spacing in metres (default: interval)")
+    s.add_argument("--draw", action="store_true", help="draw contours (generic 3D polylines or --cass features)")
+    s.add_argument("--layer", default="CASS3D_CONTOUR", help="layer for generic 3D mode")
+    s.add_argument("--max-points", type=int, default=250000)
+    s.add_argument("--timeout", type=float, default=180)
+    s.add_argument("--cass", action="store_true", help="draw CASS feature-coded contours (201101/201102/201103)")
+    s.add_argument("--index-every", type=int, default=5, help="mark every Nth basic contour as an index contour")
+    s.add_argument("--intermediate", action="store_true", help="also generate half-interval intermediate contours (201103)")
+    s.add_argument("--labels", action="store_true", help="create elevation TEXT labels")
+    s.add_argument("--label-layer", default="ZJ")
+    s.add_argument("--label-height", type=float, default=2.0)
+    s = c3sub.add_parser("line3d", help="create a 3D polyline from model heights")
+    s.add_argument("--path", required=True, help="x,y;x,y;...")
+    s.add_argument("--step", type=float, default=0.0, help="densify spacing; 0 means vertices only")
+    s.add_argument("--closed", action="store_true")
+    s.add_argument("--layer", default="CASS3D_3DLINE")
+    s.add_argument("--max-points", type=int, default=200000)
+    s.add_argument("--timeout", type=float, default=120)
+    s = c3sub.add_parser("attach", help="attach to the CCass3D object owned by a manually opened CASS3D UI model")
+    s.add_argument("--index", type=int, help="0-based CASS3D UI instance index (default: 0)")
+    s.add_argument("--context", help="CASS3D context pointer like 0x1234 (overrides --index)")
+    s.add_argument("--vtable-rva", type=lambda x: int(x, 0), help="override the context vtable RVA for another CASS3D build")
+    c3sub.add_parser("stop", help="stop the CASS3D bridge daemon (leaves CASS running)")
+
+    sp_map = add("map", help="offline: 3D model map pipeline (rules, DOM/DSM, feature extraction)")
+    map_sub = sp_map.add_subparsers(dest="kind", required=True)
+    sp_map_rules = map_sub.add_parser("rules", help="validate or show semantic-to-CASS rule profiles")
+    rules_sub = sp_map_rules.add_subparsers(dest="action", required=True)
+    s = rules_sub.add_parser("validate", help="validate a JSON drawing rule profile")
+    s.add_argument("--file", help="drawing rule profile path (default: built-in CASS 10.1 profile)")
+    s.add_argument("--check-cass", action="store_true",
+                   help="also verify feature codes against the local CASS WORK.def")
+    s = rules_sub.add_parser("validate-extraction", help="validate an extraction-only JSON profile")
+    s.add_argument("--file", required=True, help="extraction profile path")
+    s = rules_sub.add_parser("show", help="print a rule profile or one semantic class")
+    s.add_argument("--file", help="rule profile path (default: built-in CASS 10.1 profile)")
+    s.add_argument("--class-name", dest="class_name", help="show only one semantic class")
+    s = map_sub.add_parser("dom", help="render georeferenced DOM + DSM from Production_3 mesh tiles")
+    s.add_argument("--model", required=True, help="Production_3 directory or its Data directory")
+    s.add_argument("--out", required=True, help="output directory")
+    s.add_argument("--resolution", type=float, default=0.2, help="metres per pixel (default: 0.2)")
+    s.add_argument("--cols", help="tile column range, e.g. 4-9")
+    s.add_argument("--rows", help="tile row range, e.g. 4-9")
+    s.add_argument("--bbox", help="absolute xmin,ymin,xmax,ymax crop")
+    s.add_argument("--normal-min", type=float, default=0.15,
+                   help="minimum |normal.z| for upward-facing triangles (default: 0.15)")
+    s.add_argument("--texture-mode", choices=["centroid", "true"], default="centroid",
+                   help="fast per-triangle centroid colours or per-pixel texture warp")
+    s.add_argument("--max-pixels", type=int, default=25_000_000)
+    s.add_argument("--max-triangles", type=int, default=3_000_000)
+    s = map_sub.add_parser("extract", help="detect semantic map features from a `map dom` output")
+    s.add_argument("--dom", required=True, help="map dom output directory (with manifest.json) or its manifest")
+    s.add_argument("--out", required=True, help="output feature JSON file")
+    s.add_argument("--rules", help="drawing rule profile JSON (default: built-in CASS 10.1 profile)")
+    s.add_argument("--extraction", help="extraction-only profile JSON (optional; otherwise use detection in --rules)")
+    s.add_argument("--kinds", default="building,road,manhole",
+                   help="comma-separated detector kinds: building, road, manhole")
+    s.add_argument("--min-confidence", type=float, default=0.0)
+    s = map_sub.add_parser("draw", help="draw feature JSON into the active CASS drawing by rule profile")
+    s.add_argument("--features", required=True, help="feature JSON from `map extract`")
+    s.add_argument("--rules", help="drawing rule profile JSON (default: built-in CASS 10.1 profile)")
+    s.add_argument("--dry-run", action="store_true", help="plan only; do not touch CASS")
+    s.add_argument("--no-labels", action="store_true", help="skip rule label templates")
+    s.add_argument("--save", help="save the active CASS drawing to this DWG path after drawing")
+    s.add_argument("--timeout", type=float, default=60.0, help="per-feature CASS job timeout")
+    s = map_sub.add_parser("native-dsm", help="sample native CCass3D getZ on a DOM grid and publish a native DSM package")
+    s.add_argument("--dom", required=True, help="existing map dom output directory (with manifest.json) or its manifest")
+    s.add_argument("--out", required=True, help="output directory for the native DSM package")
+    s.add_argument("--model", help="native model path for provenance (default: omit or use open model path)")
 
     sp = add("batch", help="run a JSON array of casscli argument arrays in one process")
     sp.add_argument("--file", required=True)
@@ -362,12 +460,28 @@ def build_parser() -> argparse.ArgumentParser:
     psub.add_parser("open")
     psub.add_parser("categories")
     psub.add_parser("texts")
+    psub.add_parser("windows", help="list Qt child windows under the CASS main frame (read-only)")
+    s = psub.add_parser("controls", help="read UIA controls of any Qt child window by title or hwnd")
+    s.add_argument("--title")
+    s.add_argument("--hwnd", type=int)
+    s = psub.add_parser("click-control", help="click a UIA control in any Qt child window by text")
+    s.add_argument("--text", required=True)
+    s.add_argument("--title")
+    s.add_argument("--hwnd", type=int)
+    s.add_argument("--index", type=int)
+    s.add_argument("--wait", type=float, default=0.4)
     s = psub.add_parser("select-category", help="click a category on the right strip (PostMessage, focus-free)")
     s.add_argument("name")
     s = psub.add_parser("click", help="click a section header or item by visible label")
     s.add_argument("name")
     s.add_argument("--index", type=int, help="pick the Nth match when several labels match")
     s.add_argument("--wait", type=float, default=0.6)
+    s = psub.add_parser("scroll", help="scroll visible panel content via focus-free WM_MOUSEWHEEL")
+    s.add_argument("--delta", type=int, default=-120, help="wheel delta per step (120 = one notch)")
+    s.add_argument("--steps", type=int, default=1)
+    s.add_argument("--x", type=int, help="client x inside panel content area (default: 45%% width)")
+    s.add_argument("--y", type=int, help="client y inside panel content area (default: 50%% height)")
+    s.add_argument("--wait", type=float, default=0.2)
 
     sp_topo = add("topo", help="live: import survey .dat via CASS-native commands (展高程点/点号/代码/点位)")
     tsub = sp_topo.add_subparsers(dest="kind", required=True)
@@ -581,14 +695,165 @@ def _run(args) -> dict:
                                               timeout=args.timeout)
     if c == "session":
         if args.kind == "start":
-            return session.start(timeout=args.timeout)
+            return session.start(timeout=args.timeout, mode=args.mode)
         if args.kind == "stop":
             return session.stop(timeout=args.timeout, force=args.force)
         if args.kind == "ensure":
-            return session.ensure(timeout=args.timeout)
+            return session.ensure(timeout=args.timeout, mode=args.mode)
         if args.kind == "heal":
             return session.heal(dismiss=args.dismiss)
         return session.status()
+    if c == "cass3d":
+        if args.kind == "start":
+            return cass3d.start(timeout=args.timeout, start_cass=not args.no_cass_start)
+        if args.kind == "status":
+            return cass3d.status()
+        if args.kind == "open":
+            return cass3d.open_model(args.path, wait=args.wait)
+        if args.kind == "attach":
+            return cass3d.attach_existing(index=args.index, context=args.context,
+                                          vtable_rva=args.vtable_rva)
+        if args.kind == "profile":
+            return cass3d.profile(args.path, step=args.step, draw=args.draw,
+                                  layer=args.layer, max_points=args.max_points,
+                                  timeout=args.timeout)
+        if args.kind == "contour":
+            return cass3d.contour(args.window, args.interval, grid=args.grid,
+                                  draw=args.draw, layer=args.layer,
+                                  max_points=args.max_points, timeout=args.timeout,
+                                  cass=args.cass, index_every=args.index_every,
+                                  intermediate=args.intermediate, labels=args.labels,
+                                  label_layer=args.label_layer, label_height=args.label_height)
+        if args.kind == "line3d":
+            return cass3d.line3d(args.path, step=args.step, closed=args.closed,
+                                 layer=args.layer, max_points=args.max_points,
+                                 timeout=args.timeout)
+        if args.kind == "get-z":
+            try:
+                pts = cass3d.parse_points(args.xy, args.file)
+            except CliError as e:
+                return fail(str(e))
+            return cass3d.get_z(pts)
+        if args.kind == "close-model":
+            return cass3d.close_model()
+        if args.kind == "stop":
+            return cass3d.stop()
+        return fail("unknown cass3d command")
+    if c == "map":
+        if args.kind == "dom":
+            try:
+                from cassmap import dom as map_dom
+                return map_dom.export_dom(
+                    args.model, args.out, resolution=args.resolution,
+                    cols=args.cols, rows=args.rows, bbox=args.bbox,
+                    normal_min=args.normal_min, texture_mode=args.texture_mode,
+                    max_pixels=args.max_pixels, max_triangles=args.max_triangles,
+                )
+            except Exception as e:  # noqa: BLE001
+                return fail(f"{type(e).__name__}: {e}")
+        if args.kind == "native-dsm":
+            try:
+                from cassmap import native as map_native
+                from . import cass3d as c3
+
+                def _sample(points):
+                    res = c3.get_z(points)
+                    if not res.get("ok"):
+                        raise map_native.NativeDsmError(
+                            str(res.get("error") or "CASS3D getZ failed"))
+                    pts = res.get("points")
+                    if not isinstance(pts, list):
+                        raise map_native.NativeDsmError("CASS3D getZ returned no points list")
+                    return pts
+
+                return map_native.export_native_dsm(
+                    args.dom, args.out, _sample, model=args.model)
+            except Exception as e:  # noqa: BLE001
+                return fail(f"{type(e).__name__}: {e}")
+        if args.kind == "draw":
+            try:
+                from cassmap import rules as map_rules
+                from cassmap import write_cass
+                features = write_cass.load_feature_file(args.features)
+                profile = map_rules.load_profile(args.rules)
+                validation = map_rules.validate_profile(profile)
+                if not validation.get("ok"):
+                    return fail("rule profile invalid: " + "; ".join(validation.get("errors", [])))
+                plan = write_cass.plan_features(profile, features,
+                                                labels=not args.no_labels)
+                rules_meta = {
+                    "profile": profile.get("profile"),
+                    "path": str(Path(args.rules).expanduser().resolve()) if args.rules
+                            else str(map_rules.builtin_profile_path()),
+                }
+                if args.dry_run:
+                    return {"ok": True, "dry_run": True, "features": args.features,
+                            "rules": rules_meta, "feature_count": plan["feature_count"],
+                            "label_count": plan["label_count"], "counts": plan["counts"],
+                            "draw_item_count": plan.get("draw_item_count"),
+                            "hole_count": plan.get("hole_count"),
+                            "plan": plan["items"]}
+                from .mapdraw import CassDrawer
+                result = write_cass.execute_plan(plan, CassDrawer(timeout=args.timeout))
+                result["features"] = args.features
+                result["rules"] = rules_meta
+                if args.save:
+                    save_res = live.save_drawing(args.save, timeout=max(args.timeout, 60.0),
+                                                 backup=False)
+                    result["save"] = save_res
+                    if not save_res.get("ok"):
+                        result["ok"] = False
+                return result
+            except Exception as e:  # noqa: BLE001
+                return fail(f"{type(e).__name__}: {e}")
+        if args.kind == "extract":
+            try:
+                from cassmap import extract as map_extract
+                return map_extract.extract_map(
+                    args.dom, args.out, rules_file=args.rules,
+                    extraction_file=args.extraction,
+                    kinds=args.kinds, min_confidence=args.min_confidence,
+                )
+            except Exception as e:  # noqa: BLE001
+                return fail(f"{type(e).__name__}: {e}")
+        if args.kind == "rules":
+            from cassmap import rules as map_rules
+
+            try:
+                profile = map_rules.load_profile(args.file)
+            except map_rules.RuleError as e:
+                return fail(str(e))
+            if args.action == "validate-extraction":
+                report = map_rules.validate_extraction_profile(profile)
+                if not report.get("ok"):
+                    return fail("extraction profile invalid: " + "; ".join(report.get("errors", [])),
+                                validation=report, profile=profile.get("profile"))
+                report["profile_path"] = str(Path(args.file).expanduser().resolve())
+                return report
+            if args.action == "validate":
+                features = None
+                if args.check_cass:
+                    features = entities.load_features()
+                report = map_rules.validate_profile(profile, features=features)
+                if not report.get("ok"):
+                    return fail("rule profile invalid: " + "; ".join(report.get("errors", [])),
+                                validation=report, profile=profile.get("profile"))
+                report["profile_path"] = (str(Path(args.file).expanduser().resolve())
+                                          if args.file else str(map_rules.builtin_profile_path()))
+                report["check_cass"] = bool(args.check_cass)
+                if args.check_cass:
+                    report["catalog_source"] = "WORK.def"
+                return report
+            if args.action == "show":
+                spec = profile
+                if args.class_name:
+                    try:
+                        spec = map_rules.get_class(profile, args.class_name)
+                    except map_rules.RuleError as e:
+                        return fail(str(e))
+                return {"ok": True, "profile": profile.get("profile"), "spec": spec}
+            return fail("unknown map rules action")
+        return fail("unknown map command")
     if c == "task":
         if args.kind == "validate":
             return task.validate_command(args.plan, input_override=args.input, output_override=args.output)
@@ -644,10 +909,20 @@ def _run(args) -> dict:
             return res
         if args.kind == "texts":
             return {"ok": True, "nodes": panel.uia_nodes()}
+        if args.kind == "windows":
+            return panel.qt_windows()
+        if args.kind == "controls":
+            return panel.qt_controls(title=args.title, hwnd=args.hwnd)
+        if args.kind == "click-control":
+            return panel.qt_click(title=args.title, hwnd=args.hwnd, text=args.text,
+                                  index=args.index, wait=args.wait)
         if args.kind == "select-category":
             return panel.select_category(args.name)
         if args.kind == "click":
             return panel.click_text(args.name, index=args.index, wait=args.wait)
+        if args.kind == "scroll":
+            return panel.scroll_panel(delta=args.delta, steps=args.steps,
+                                      x=args.x, y=args.y, wait=args.wait)
         return panel.read_panel()
     if c == "topo":
         if args.kind == "elevation":
@@ -681,6 +956,14 @@ def main(argv=None) -> int:
         pass
     parser = build_parser()
     args = parser.parse_args(argv)
+    try:
+        # If a previous session was launched on an isolated desktop, bring this
+        # CLI process onto the same desktop before touching any windows.
+        from . import desktop
+
+        desktop.activate_saved()
+    except Exception:  # noqa: BLE001
+        pass
     try:
         res = _run(args)
     except CliError as e:

@@ -10,13 +10,14 @@ ensure: reuse a healthy running session, otherwise start one.
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import subprocess
 import time
 from pathlib import Path
 
-from . import live, ui
+from . import desktop, live, ui
 from .util import (CliError, acad_processes, acad_windows, cass_home, fail, ok,
                    runtime_dir, runtime_lock)
 
@@ -92,28 +93,72 @@ def _console_ping(timeout: float = 6.0) -> bool:
         return False
 
 
-def start(timeout: float = 150.0) -> dict:
+def start(timeout: float = 150.0, mode: str = "desktop") -> dict:
+    if mode not in ("desktop", "isolated"):
+        return fail("session mode must be desktop or isolated")
     pids = acad_processes()
     if pids:
         st = status()
         if st.get("ping_ok"):
-            return ok({"started": False, "already_running": True, "pids": pids})
+            return ok({"started": False, "already_running": True, "pids": pids,
+                       "mode": st.get("session_mode", "desktop"),
+                       "desktop": st.get("desktop")})
         # running but not ready: wait/dismiss dialogs, then report
         return _wait_ready(timeout, launched=False)
 
     exe = _acad_exe()
     args = [str(exe), "/p", PROFILE, "/nologo", DWT]
-    proc = subprocess.Popen(args, cwd=str(exe.parent))
+    pid = None
+    desktop_name = None
+    if mode == "isolated":
+        # Launch acad.exe on a dedicated window-station desktop so the CASS
+        # window never appears on the interactive Default desktop.  The child
+        # inherits the caller's desktop at CreateProcess time, so this process
+        # must switch its own thread desktop and pass lpDesktop explicitly.
+        created = desktop.create_desktop()
+        if not created.get("ok"):
+            return fail(created.get("error") or "failed to create isolated desktop")
+        desktop_name = created["desktop"]
+        switched = desktop.set_current_handle(created["handle"])
+        if not switched.get("ok"):
+            return fail(switched.get("error") or "failed to switch to isolated desktop")
+        import win32process
+
+        si = win32process.STARTUPINFO()
+        si.lpDesktop = "winsta0\\" + desktop_name
+        cmdline = subprocess.list2cmdline(args)
+        try:
+            hp, ht, pid, _tid = win32process.CreateProcess(
+                None, cmdline, None, None, False, 0, None, str(exe.parent), si
+            )
+            desktop.save(desktop_name, pid)
+        except Exception as e:  # noqa: BLE001
+            desktop.clear()
+            return fail(f"failed to launch acad.exe on isolated desktop: {type(e).__name__}: {e}")
+        finally:
+            with contextlib.suppress(Exception):
+                import win32api
+
+                if "hp" in locals():
+                    win32api.CloseHandle(hp)
+                if "ht" in locals():
+                    win32api.CloseHandle(ht)
+    else:
+        proc = subprocess.Popen(args, cwd=str(exe.parent))
+        pid = proc.pid
     try:
         runtime_dir().mkdir(parents=True, exist_ok=True)
         _session_file().write_text(json.dumps({
-            "pid": proc.pid, "exe": str(exe), "started_at": time.time(),
-            "args": args,
+            "pid": pid, "exe": str(exe), "started_at": time.time(),
+            "args": args, "mode": mode, "desktop": desktop_name,
         }), encoding="utf-8")
     except OSError:
         pass
     res = _wait_ready(timeout, launched=True)
-    res["spawned_pid"] = proc.pid
+    res["spawned_pid"] = pid
+    res["mode"] = mode
+    if desktop_name:
+        res["desktop"] = desktop_name
     return res
 
 
@@ -143,7 +188,17 @@ def _wait_ready(timeout: float, launched: bool) -> dict:
 def status() -> dict:
     pids = acad_processes()
     wins = acad_windows()
-    info = {"ok": True, "running": bool(pids), "pids": pids, "windows": wins}
+    info = {"ok": True, "running": bool(pids), "pids": pids, "windows": wins,
+            "window_desktop": desktop.current_desktop_name()}
+    try:
+        rec = json.loads(_session_file().read_text(encoding="utf-8"))
+        info["session_mode"] = rec.get("mode", "desktop")
+        info["desktop"] = rec.get("desktop")
+    except Exception:
+        info["session_mode"] = "desktop"
+        info["desktop"] = None
+    if not pids and desktop.saved_name():
+        desktop.clear()
     com_doc = None
     prog = None
     try:
@@ -169,12 +224,12 @@ def status() -> dict:
     return info
 
 
-def ensure(timeout: float = 150.0) -> dict:
+def ensure(timeout: float = 150.0, mode: str = "desktop") -> dict:
     st = status()
     if st.get("ping_ok"):
         return ok({"ensured": True, "started": False, "status": st})
     if not st.get("running"):
-        r = start(timeout=timeout)
+        r = start(timeout=timeout, mode=mode)
         if r.get("ok"):
             r["ensured"] = True
         return r
@@ -191,6 +246,7 @@ def ensure(timeout: float = 150.0) -> dict:
 def stop(timeout: float = 30.0, force: bool = False) -> dict:
     pids = acad_processes()
     if not pids:
+        desktop.clear()
         return ok({"running": False, "stopped": False})
     cleared = 0
     try:
@@ -250,4 +306,6 @@ def stop(timeout: float = 30.0, force: bool = False) -> dict:
     if remaining:
         result["ok"] = False
         result["error"] = "acad.exe still running (Quit blocked?); pass --force to kill only the pid started by this CLI"
+    else:
+        desktop.clear()
     return result

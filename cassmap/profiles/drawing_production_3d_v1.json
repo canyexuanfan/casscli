@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "profile": "production_3d_v1",
+  "description": "CASS 10.1 production drawing rules: feature codes, geometry and closure. Synthetic per-feature labels are intentionally omitted; add real names only from authoritative attributes.",
+  "classes": {
+    "building": {
+      "feature_code": "141101",
+      "geometry": "polygon",
+      "closed": true
+    },
+    "road": {
+      "feature_code": "164400",
+      "geometry": "polyline",
+      "closed": false
+    },
+    "manhole": {
+      "feature_code": "174900",
+      "geometry": "point",
+      "closed": false
+    }
+  }
+}

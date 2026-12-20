@@ -22,10 +22,23 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install package
-        run: python -m pip install -e .
+        run: python -m pip install -e ".[map]"
       - name: Offline tests
         run: |
           python tests/test_task_offline.py
           python tests/test_offline.py
+          python tests/test_map_rules_offline.py
+          python tests/test_map_dom_offline.py
+          python tests/test_map_detect_offline.py
+          python tests/test_map_road_offline.py
+          python tests/test_map_manhole_offline.py
+          python tests/test_map_draw_offline.py
+          python tests/test_map_building_regularize_offline.py
+          python tests/test_map_building_wallfit_offline.py
+          python tests/test_map_manhole_guard_offline.py
+          python tests/test_map_native_dsm_offline.py
+          python tests/test_map_road_color_filter_offline.py
+          python tests/test_map_road_loop_offline.py
+          python tests/test_map_wallplane_offline.py
       - name: CLI help smoke test
         run: python -m casscli --help

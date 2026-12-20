@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "profile": "drawing_cass10.1",
+  "description": "CASS 10.1 drawing rules only: semantic class to feature code, geometry, closure, label and layer mapping.",
+  "classes": {
+    "building": {
+      "feature_code": "141101",
+      "geometry": "polygon",
+      "closed": true,
+      "label": {
+        "template": "房屋{index}",
+        "layer": "ZJ",
+        "height": 3.0
+      }
+    },
+    "road": {
+      "feature_code": "164400",
+      "geometry": "polyline",
+      "closed": false,
+      "label": {
+        "template": "道路{index}",
+        "layer": "ZJ",
+        "height": 1.5
+      }
+    },
+    "manhole": {
+      "feature_code": "174900",
+      "geometry": "point",
+      "closed": false,
+      "label": {
+        "template": "检修井{id}",
+        "layer": "ZJ",
+        "height": 1.2
+      }
+    }
+  }
+}
